@@ -1,0 +1,23 @@
+version: 2
+
+sources:
+  - name: ops
+    schema: ops
+    tables:
+      - name: load_batch
+        description: One row per attempt to load one file.
+  - name: raw
+    schema: raw
+    description: Source files as text, every loaded version kept. Read through current_batch().
+    tables:
+      - name: orders
+      - name: order_items
+      - name: order_payments
+      - name: customers
+      - name: sellers
+      - name: products
+      - name: category_translation
+      - name: order_reviews
+        description: Loaded, not modelled yet. Needed for the seller view.
+      - name: geolocation
+        description: Loaded, not modelled yet. Has no key, so it needs one row per zip first.

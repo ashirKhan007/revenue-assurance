@@ -1,0 +1,238 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: One row per order, as known on as_of_date. Every business rule starts here.
+    columns:
+      - name: order_id
+        data_type: text
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        data_type: text
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_id
+      - name: order_status
+        data_type: text
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped, delivered, canceled, unavailable]
+      - name: purchased_at
+        data_type: timestamp without time zone
+        data_tests:
+          - not_null
+      - name: approved_at
+        data_type: timestamp without time zone
+      - name: handed_to_carrier_at
+        data_type: timestamp without time zone
+      - name: delivered_at
+        data_type: timestamp without time zone
+      - name: estimated_delivery_date
+        data_type: date
+        data_tests:
+          - not_null
+      - name: item_count
+        data_type: integer
+      - name: seller_count
+        data_type: integer
+      - name: items_total
+        data_type: numeric(12,2)
+      - name: freight_total
+        data_type: numeric(12,2)
+      - name: expected_total
+        data_type: numeric(12,2)
+        description: Items plus freight. Null when the order has no items.
+      - name: payment_count
+        data_type: integer
+      - name: paid_total
+        data_type: numeric(12,2)
+        data_tests:
+          - not_null
+      - name: payment_difference
+        data_type: numeric(12,2)
+        description: Paid minus expected. Positive means the customer paid more.
+      - name: max_installments
+        data_type: integer
+      - name: is_late
+        data_type: boolean
+        description: Null until the order is delivered.
+      - name: days_past_estimate
+        data_type: integer
+        description: Days after the promised date, up to delivery or as_of_date.
+        data_tests:
+          - not_null
+
+  - name: fct_order_items
+    description: One row per item of an order.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [order_id, order_item_id]
+    columns:
+      - name: order_id
+        data_type: text
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: order_item_id
+        data_type: integer
+        data_tests:
+          - not_null
+      - name: product_id
+        data_type: text
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_id
+      - name: seller_id
+        data_type: text
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_seller')
+                field: seller_id
+      - name: shipping_limit_at
+        data_type: timestamp without time zone
+      - name: price
+        data_type: numeric(12,2)
+        data_tests:
+          - not_null
+      - name: freight_value
+        data_type: numeric(12,2)
+        data_tests:
+          - not_null
+
+  - name: fct_payments
+    description: One row per payment record of an order.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [order_id, payment_sequential]
+    columns:
+      - name: order_id
+        data_type: text
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: payment_sequential
+        data_type: integer
+        data_tests:
+          - not_null
+      - name: payment_type
+        data_type: text
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [credit_card, boleto, voucher, debit_card, not_defined]
+      - name: installments
+        data_type: integer
+      - name: payment_value
+        data_type: numeric(12,2)
+        data_tests:
+          - not_null
+
+  - name: dim_customer
+    description: One row per customer_id. The source makes a new one for every order.
+    columns:
+      - name: customer_id
+        data_type: text
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_unique_id
+        data_type: text
+        description: The real person. Use this to count customers.
+        data_tests:
+          - not_null
+      - name: zip_prefix
+        data_type: text
+      - name: city
+        data_type: text
+      - name: state
+        data_type: text
+
+  - name: dim_seller
+    description: One row per seller.
+    columns:
+      - name: seller_id
+        data_type: text
+        data_tests:
+          - unique
+          - not_null
+      - name: zip_prefix
+        data_type: text
+      - name: city
+        data_type: text
+      - name: state
+        data_type: text
+
+  - name: dim_product
+    description: One row per product.
+    columns:
+      - name: product_id
+        data_type: text
+        data_tests:
+          - unique
+          - not_null
+      - name: category_pt
+        data_type: text
+      - name: category_en
+        data_type: text
+      - name: weight_g
+        data_type: integer
+
+unit_tests:
+  - name: order_without_items_has_no_expected_total
+    description: Zero here would turn 775 real orders into false payment mismatches.
+    model: fct_orders
+    overrides:
+      vars: {as_of_date: "2018-10-17"}
+    given:
+      - input: ref('stg_orders')
+        rows:
+          - {order_id: a, estimated_delivery_date: 2018-01-10}
+      - input: ref('int_order_item_totals')
+        rows: []
+      - input: ref('int_order_payment_totals')
+        rows:
+          - {order_id: a, payment_count: 1, paid_total: 50.00}
+    expect:
+      rows:
+        - {order_id: a, paid_total: 50.00, expected_total: null, payment_difference: null}
+
+  - name: late_is_decided_by_day_not_by_hour
+    model: fct_orders
+    overrides:
+      vars: {as_of_date: "2018-10-17"}
+    given:
+      - input: ref('stg_orders')
+        rows:
+          - {order_id: same_day, delivered_at: 2018-01-10 18:00:00, estimated_delivery_date: 2018-01-10}
+          - {order_id: next_day, delivered_at: 2018-01-11 00:00:01, estimated_delivery_date: 2018-01-10}
+          - {order_id: open, estimated_delivery_date: 2018-10-07}
+      - input: ref('int_order_item_totals')
+        rows: []
+      - input: ref('int_order_payment_totals')
+        rows: []
+    expect:
+      rows:
+        - {order_id: same_day, is_late: false, days_past_estimate: 0}
+        - {order_id: next_day, is_late: true, days_past_estimate: 1}
+        - {order_id: open, is_late: null, days_past_estimate: 10}

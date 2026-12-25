@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: stg_orders
+    description: Orders as known at the end of as_of_date.
+  - name: stg_order_items
+    data_tests:
+      - no_orphan_orders
+  - name: stg_order_payments
+    data_tests:
+      - no_orphan_orders
+  - name: stg_category_translation
+    columns:
+      - name: category_pt
+        data_tests: [unique, not_null]
