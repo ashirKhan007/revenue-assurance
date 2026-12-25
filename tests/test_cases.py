@@ -19,14 +19,15 @@ def detect(database):
             conn.execute("drop table if exists marts.detected_exceptions")
             conn.execute(
                 "create table marts.detected_exceptions (fingerprint text, rule_id text, "
-                "rule_version integer, order_id text, class text, severity text, "
+                "rule_version integer, entity_type text, entity_id text, class text, "
+                "severity text, "
                 "severity_reason text, amount_brl numeric(12, 2), evidence jsonb, "
                 "material_key text)"
             )
             for order, key in found.items():
                 conn.execute(
                     "insert into marts.detected_exceptions values "
-                    "(%s, 'R1', 1, %s, 'potential_exposure', 'low', 'why', 10, '{}', %s)",
+                    "(%s, 'R1', 1, 'order', %s, 'potential_exposure', 'low', 'why', 10, '{}', %s)",
                     (f"R1:{order}", order, key),
                 )
 
@@ -37,7 +38,7 @@ def detect(database):
 def decide(database, query):
     def change(order, to_status, note="checked"):
         case_id, status = query(
-            f"select case_id, status from ops.exception_case where order_id = '{order}'"
+            f"select case_id, status from ops.exception_case where entity_id = '{order}'"
         )[0]
         with psycopg.connect(**database.connect_args()) as conn:
             change_status(conn, case_id, status, to_status, note, "Sana")
@@ -47,9 +48,9 @@ def decide(database, query):
 
 @pytest.fixture
 def status(query):
-    return lambda order: query(f"select status from ops.exception_case where order_id = '{order}'")[
-        0
-    ][0]
+    return lambda order: query(
+        f"select status from ops.exception_case where entity_id = '{order}'"
+    )[0][0]
 
 
 def test_running_twice_adds_nothing(database, detect, query):

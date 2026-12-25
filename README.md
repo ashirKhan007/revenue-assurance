@@ -44,6 +44,20 @@ Build the tables as they looked on an earlier day. Cases are never taken back in
 docker compose run --rm pipeline run --as-of 2017-12-31
 ```
 
+### Replay a week, day by day
+
+One run looks at one day. Airflow can play a past week as if each day were today, so cases open,
+change and close the way they would in daily use. It has a database of its own, so it never
+touches the cases above. It needs about 2.5 GB of free memory.
+
+```sh
+docker compose --profile airflow up --build -d --wait airflow
+docker compose exec airflow airflow dags unpause daily_revenue_assurance
+```
+
+Watch it on <http://localhost:8080>. To see its cases on the screen:
+`DASHBOARD_DB=revenue_replay docker compose up -d dashboard`
+
 ## How it works
 
 ```
@@ -69,9 +83,19 @@ CSV files -> raw -> staging -> intermediate -> marts
 | R3 | Paid, past the promised date, no delivery recorded | Operational risk, potential exposure after 30 days | 1 + 1,728 |
 | R4 | Payment and order total differ by more than R$1 | Confirmed discrepancy | 250 |
 | R5 | Marked delivered, but the date or the items are missing | Data quality issue | 8 |
+| R6 | Seller hands parcels to the carrier late far more often than before | Operational risk | 0 on the last day, 2 on 2018-07-31 |
 
 There is no hidden score. Each case says in words why it has its severity, and possible reasons
 are listed as possible, not as the cause.
+
+R6 compares the seller's last 30 days with the 90 days before. It needs at least 20 and 30 orders, a
+rise of 10 points or more beyond the whole market, and a rise that chance hardly explains (z score of
+3). Tried on twelve past month ends, it flagged 16 sellers. In the next month they were late on 17% of
+orders, against 7% for the market, but only 4 of the 13 with enough orders to judge were still well
+above their old rate. So it is a reason to call the seller, not a forecast. Such
+cases also come and go: in the replayed week four opened and two of them closed by themselves.
+
+![A seller case from the replayed week](docs/seller-case.png)
 
 ## Decisions, and why
 
@@ -91,6 +115,9 @@ are listed as possible, not as the cause.
   back. "False positive" and "Accepted" open again only if the problem changed.
 - **A sudden drop stops the update.** If a rule finds less than half of its known cases, the rule or
   the load is probably broken, so no case is closed until a person agrees with `--accept-drop`.
+- **Airflow is optional and kept apart.** One command does the same work, so a tool for schedules is
+  only added where there are several days to run. A failed day is tried three times, then the later
+  days wait for it, so no day is skipped.
 - **Marts are rebuilt in full.** It takes seconds at this size, and it is easier to trust than
   incremental updates.
 
@@ -113,11 +140,13 @@ are listed as possible, not as the cause.
 
 - Totals, and the cases of each rule and severity, must equal numbers worked out
   separately from the CSV files with pandas: to the cent for money, and exactly for counts.
-- The replay is checked the same way on two earlier days.
+- The replay is checked the same way on earlier days, for overdue orders and for sellers.
 - Broken files are loaded on purpose: missing column, swapped columns, broken row, repeated
   payment, payment for an unknown order.
 - Three mistakes were put into the SQL by hand (the direct join, comparing times, zero instead of
   null). The tests caught each one. A load killed halfway left no rows, and the next run recovered.
+- The database was stopped during a replay. After a short stop the retry recovered. After a long one
+  the day failed and the later days waited; running that day again let the rest finish.
 
 Run the tests against any Postgres. They make and delete their own database:
 
@@ -136,6 +165,7 @@ docker compose run --rm pipeline fault-test
   the last day.
 - The screen has no login. It is meant for one computer, and the name on a decision is only what
   the person typed.
+- The Airflow setup is for one computer and has no login. It is not a production setup.
 - Reviews and geolocation are loaded but not used yet.
 
 ## Credits

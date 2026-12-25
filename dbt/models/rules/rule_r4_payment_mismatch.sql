@@ -31,7 +31,8 @@ judged as (
 
 select
     'R4' as rule_id,
-    order_id,
+    'order' as entity_type,
+    order_id as entity_id,
     'confirmed_discrepancy' as class,
     case
         when looks_like_installment_charge then 'low'

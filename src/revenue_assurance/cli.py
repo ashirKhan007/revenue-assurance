@@ -6,13 +6,13 @@ from pathlib import Path
 
 import psycopg
 
-from revenue_assurance.cases import SyncRefused
-from revenue_assurance.config import PROJECT_ROOT, ConfigError, Database
+from revenue_assurance.cases import SyncRefused, sync
+from revenue_assurance.config import PROJECT_ROOT, ConfigError, Database, create_database
 from revenue_assurance.contracts import ContractError
 from revenue_assurance.download import download
 from revenue_assurance.fault_test import fault_test
 from revenue_assurance.ingest import LoadInProgress, ingest
-from revenue_assurance.pipeline import DATA_END_DATE, DbtFailed, run
+from revenue_assurance.pipeline import DATA_END_DATE, DbtFailed, dbt_build, run
 
 log = logging.getLogger("revenue_assurance")
 
@@ -23,6 +23,10 @@ def parser() -> argparse.ArgumentParser:
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("download", help="fetch the source files from Kaggle")
     commands.add_parser("ingest", help="check and load the source files")
+    commands.add_parser("create-database", help="make the database in POSTGRES_DB if it is missing")
+    for name, text in (("build", "build and test the tables"), ("cases", "update the cases")):
+        step = commands.add_parser(name, help=f"{text}, one step of run")
+        step.add_argument("--as-of", type=date.fromisoformat, required=True)
     full = commands.add_parser("run", help="download, load, build and test everything")
     full.add_argument("--as-of", type=date.fromisoformat, default=DATA_END_DATE)
     full.add_argument(
@@ -50,6 +54,12 @@ def main(argv: list[str] | None = None) -> int:
             download(args.data_dir)
         elif args.command == "ingest":
             ingest(Database.from_env(), args.data_dir)
+        elif args.command == "create-database":
+            create_database(Database.from_env())
+        elif args.command == "build":
+            dbt_build(Database.from_env(), args.as_of, args.as_of == DATA_END_DATE)
+        elif args.command == "cases":
+            sync(Database.from_env(), args.as_of)
         elif args.command == "fault-test":
             download(args.data_dir)
             table = fault_test(Database.from_env(), args.data_dir, args.each, args.seed)

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from revenue_assurance.pipeline import DATA_END_DATE, run
+from revenue_assurance.pipeline import DATA_END_DATE, dbt_build, run
 
 pytestmark = pytest.mark.skipif("OLIST_DIR" not in os.environ, reason="OLIST_DIR is not set")
 
@@ -24,9 +24,16 @@ def test_known_totals_and_replay(database, query):
     folder = Path(os.environ["OLIST_DIR"])
     # Runs known_olist_totals, which covers the last day.
     run(database, folder, DATA_END_DATE, check_olist_totals=True)
+    # Sellers judged, and sellers flagged for shipping later than before.
+    for as_of, expected in {date(2017, 11, 30): (55, 6), date(2018, 7, 31): (48, 2)}.items():
+        dbt_build(database, as_of, check_olist_totals=False)
+        assert query(
+            "select (select count(*) from marts.fct_seller_handoff where has_enough_orders), "
+            "count(*) from marts.detected_exceptions where rule_id = 'R6'"
+        ) == [expected]
     for as_of, expected in {
         date(2017, 12, 31): (1940, 369617),
         date(2018, 3, 31): (2800, 518961),
     }.items():
-        run(database, folder, as_of, check_olist_totals=False)
+        dbt_build(database, as_of, check_olist_totals=False)
         assert query(OVERDUE) == [expected]

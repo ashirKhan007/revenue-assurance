@@ -56,3 +56,24 @@ jobs:
           grep -q 'without a planted fault: 0$' fault.log
       - name: The screen starts
         run: docker compose up -d --wait dashboard
+
+  airflow:
+    # The whole replay: seven days, in order.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "POSTGRES_PASSWORD=ci-only" > .env
+      - run: docker compose --profile airflow up --build -d --wait airflow
+      - run: docker compose exec -T airflow airflow dags unpause daily_revenue_assurance
+      - name: Wait until all seven days are done
+        run: |
+          for _ in $(seq 60); do
+            runs=$(docker compose exec -T airflow airflow dags list-runs daily_revenue_assurance -o plain)
+            [ "$(grep -c success <<< "$runs")" = 7 ] && exit 0
+            grep -q failed <<< "$runs" && break
+            sleep 10
+          done
+          echo "$runs"
+          docker compose logs --tail 200 airflow
+          exit 1

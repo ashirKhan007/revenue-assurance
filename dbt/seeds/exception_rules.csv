@@ -4,3 +4,4 @@ R2,1,"Paid, then unavailable","The seller had no stock; the refund was made outs
 R3,1,"Paid, delivery unconfirmed","The parcel is late or lost; it arrived but nobody recorded it","Ask the carrier for the last scan, then contact the customer."
 R4,1,"Payment does not match the order","An installment charge was added; a payment or an item is missing; an amount was changed","Compare the payment provider's record with the items of the order."
 R5,1,"Delivered, but the record is incomplete","The carrier update did not arrive; part of the order was not loaded","Correct the record from the carrier or the order system."
+R6,1,"Seller ships later than before","The seller has a stock or staff problem; the carrier recorded the handover late; it was chance","Look at the seller's latest late orders, then ask the seller what changed."

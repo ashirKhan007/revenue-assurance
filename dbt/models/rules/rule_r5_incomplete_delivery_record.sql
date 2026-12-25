@@ -1,6 +1,7 @@
 select
     'R5' as rule_id,
-    order_id,
+    'order' as entity_type,
+    order_id as entity_id,
     'data_quality_issue' as class,
     'low' as severity,
     concat_ws(

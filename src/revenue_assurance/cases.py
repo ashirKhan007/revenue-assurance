@@ -27,7 +27,8 @@ CLOSED = (*CLOSED_BY_PERSON, AUTO_RESOLVED)
 STATUSES = (*OPEN, *CLOSED)
 SYSTEM = "system"
 
-# A rule that suddenly finds less than half of its open cases is more likely broken than cured.
+# A rule that suddenly finds less than half of its known orders is more likely broken than cured.
+# Seller cases are left out: there are few of them, and they come and go.
 DROP_CHECK_FROM = 5
 
 DDL = f"""
@@ -36,7 +37,8 @@ create table if not exists ops.exception_case (
     fingerprint text not null unique,
     rule_id text not null,
     rule_version integer not null,
-    order_id text not null,
+    entity_type text not null check (entity_type in ('order', 'seller')),
+    entity_id text not null,
     class text not null,
     severity text not null check (severity in ('high', 'medium', 'low')),
     severity_reason text not null,
@@ -98,7 +100,7 @@ def refuse_sudden_drop(conn: psycopg.Connection) -> None:
         select cases.rule_id, count(*), count(found.fingerprint)
         from ops.exception_case as cases
         left join marts.detected_exceptions as found using (fingerprint)
-        where cases.is_present
+        where cases.is_present and cases.entity_type = 'order'
         group by cases.rule_id
         having count(*) >= %s and count(found.fingerprint) * 2 < count(*)
         order by cases.rule_id
@@ -166,11 +168,12 @@ def apply_detections(conn: psycopg.Connection, as_of: date) -> dict[str, int]:
         """
         with added as (
             insert into ops.exception_case (
-                fingerprint, rule_id, rule_version, order_id, class, severity, severity_reason,
-                amount_brl, evidence, material_key, status, is_present, first_seen, last_seen
+                fingerprint, rule_id, rule_version, entity_type, entity_id, class,
+                severity, severity_reason, amount_brl, evidence, material_key, status,
+                is_present, first_seen, last_seen
             )
-            select fingerprint, rule_id, rule_version, order_id, class, severity,
-                severity_reason, amount_brl, evidence, material_key, 'New', true,
+            select fingerprint, rule_id, rule_version, entity_type, entity_id, class,
+                severity, severity_reason, amount_brl, evidence, material_key, 'New', true,
                 %(as_of)s, %(as_of)s
             from marts.detected_exceptions
             on conflict (fingerprint) do nothing

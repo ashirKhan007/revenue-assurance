@@ -198,8 +198,45 @@ models:
       - name: weight_g
         data_type: integer
 
+  - name: fct_seller_handoff
+    description: >
+      One row per seller. How often the seller gave parcels to the carrier after the deadline, in
+      the last 30 days and in the 90 days before that. Counted by deadline, so slow orders are in
+      it from the day they become late.
+    columns:
+      - name: seller_id
+        data_type: text
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_seller')
+                field: seller_id
+      - name: recent_orders
+        data_type: integer
+      - name: recent_late
+        data_type: integer
+      - name: earlier_orders
+        data_type: integer
+      - name: earlier_late
+        data_type: integer
+      - name: recent_rate
+        data_type: numeric
+      - name: earlier_rate
+        data_type: numeric
+      - name: market_change
+        data_type: numeric
+        description: Change of the same rate over all sellers together.
+      - name: has_enough_orders
+        data_type: boolean
+        data_tests: [not_null]
+      - name: change_score
+        data_type: numeric
+        description: Change divided by the spread expected from chance. Null without enough orders.
+
   - name: detected_exceptions
-    description: One row per rule and order. What the rules see now, without any human decision.
+    description: One row per rule and order or seller. What the rules see now, without any human decision.
     columns:
       - name: fingerprint
         data_type: text
@@ -210,7 +247,14 @@ models:
       - name: rule_version
         data_type: integer
         data_tests: [not_null]
-      - name: order_id
+      - name: entity_type
+        data_type: text
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [order, seller]
+      - name: entity_id
         data_type: text
         data_tests:
           - not_null
@@ -218,6 +262,15 @@ models:
               arguments:
                 to: ref('fct_orders')
                 field: order_id
+              config:
+                where: entity_type = 'order'
+          - relationships:
+              name: detected_exceptions_seller_exists
+              arguments:
+                to: ref('dim_seller')
+                field: seller_id
+              config:
+                where: entity_type = 'seller'
       - name: class
         data_type: text
         data_tests:

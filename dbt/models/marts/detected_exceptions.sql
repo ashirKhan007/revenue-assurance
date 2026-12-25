@@ -5,18 +5,20 @@ with found as (
         'rule_r3_delivery_unconfirmed',
         'rule_r4_payment_mismatch',
         'rule_r5_incomplete_delivery_record',
+        'rule_r6_seller_ships_later',
     ] %}
-    select rule_id, order_id, class, severity, severity_reason, amount_brl, evidence
+    select rule_id, entity_type, entity_id, class, severity, severity_reason, amount_brl, evidence
     from {{ ref(model) }}
     {% if not loop.last %}union all{% endif %}
     {% endfor %}
 )
 
 select
-    found.rule_id || ':' || found.order_id as fingerprint,
+    found.rule_id || ':' || found.entity_id as fingerprint,
     found.rule_id,
     rules.version as rule_version,
-    found.order_id,
+    found.entity_type,
+    found.entity_id,
     found.class,
     found.severity,
     found.severity_reason,

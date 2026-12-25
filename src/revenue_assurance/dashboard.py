@@ -22,6 +22,13 @@ CLASS_MEANING = {
 }
 # Order in which the facts are read: what happened, the money, then the dates.
 FACTS = [
+    "recent_late_rate",
+    "earlier_late_rate",
+    "market_change",
+    "recent_orders",
+    "recent_late",
+    "earlier_orders",
+    "earlier_late",
     "order_status",
     "days_past_estimate",
     "counts_as_exposure_after_days",
@@ -48,6 +55,7 @@ MONEY_FACTS = {
     "items_total",
     "freight_total",
 }
+PERCENT_FACTS = {"recent_late_rate", "earlier_late_rate", "market_change"}
 SEVERITIES = ["high", "medium", "low"]
 LIST_LIMIT = 500
 
@@ -94,13 +102,13 @@ def filters() -> dict:
     rules = {r["rule_id"]: r["title"] for r in query("select * from marts.exception_rules")}
     with st.sidebar:
         st.header("Filter")
-        order_id = st.text_input("Order ID", placeholder="Start of the ID").strip()
+        entity_id = st.text_input("Order or seller ID", placeholder="Start of the ID").strip()
         status = st.multiselect("Status", cases.STATUSES, default=list(cases.OPEN))
         severity = st.multiselect("Severity", SEVERITIES, format_func=str.capitalize)
         kind = st.multiselect("Class", list(CLASS_NAMES), format_func=CLASS_NAMES.get)
         rule = st.multiselect("Problem", sorted(rules), format_func=rules.get)
     return {
-        "order_id": order_id.replace("%", "").replace("_", "") + "%",
+        "entity_id": entity_id.replace("%", "").replace("_", "") + "%",
         "status": status or list(cases.STATUSES),
         "severity": severity or SEVERITIES,
         "class": kind or list(CLASS_NAMES),
@@ -117,7 +125,7 @@ def case_list(chosen: dict) -> int | None:
         join marts.exception_rules as rules using (rule_id)
         where status = any(%(status)s) and severity = any(%(severity)s)
             and class = any(%(class)s) and rule_id = any(%(rule)s)
-            and order_id like %(order_id)s
+            and entity_id like %(entity_id)s
         order by array_position(array['high', 'medium', 'low'], severity),
             amount_brl desc nulls last, first_seen, case_id
         limit %(limit)s
@@ -140,7 +148,7 @@ def case_list(chosen: dict) -> int | None:
                 "Amount (R$)": None if r["amount_brl"] is None else float(r["amount_brl"]),
                 "Status": r["status"],
                 "Class": CLASS_NAMES[r["class"]],
-                "Order": r["order_id"],
+                "Order or seller": r["entity_id"],
             }
             for r in rows
         ],
@@ -161,6 +169,8 @@ def evidence_text(name: str, value) -> str:
         return "not recorded"
     if name in MONEY_FACTS:
         return money(value)
+    if name in PERCENT_FACTS:
+        return f"{value:.1%}"
     if isinstance(value, bool):
         return "yes" if value else "no"
     return str(value)
@@ -188,7 +198,10 @@ def case_detail(case_id: int) -> None:
     left, right = st.columns([3, 2], gap="large")
     with left:
         st.markdown("**Evidence**")
-        st.caption(f"Order {case['order_id']}. Rule {case['rule_id']} v{case['rule_version']}.")
+        st.caption(
+            f"{case['entity_type'].capitalize()} {case['entity_id']}. "
+            f"Rule {case['rule_id']} v{case['rule_version']}."
+        )
         st.table(
             [
                 {"Fact": name.replace("_", " ").capitalize(), "Value": evidence_text(name, value)}

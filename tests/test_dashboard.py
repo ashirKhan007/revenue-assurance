@@ -24,8 +24,8 @@ def test_totals_and_filters(database, files, monkeypatch):
     app = open_screen(database, monkeypatch)
     # o2 (55.00) is overdue and o3 (80.00) is canceled. o4 is a mismatch, so not exposure.
     assert [m.value for m in app.metric] == ["R$135.00", "3", "0"]
-    assert set(app.dataframe[0].value["Order"]) == {"o2", "o3", "o4"}
+    assert set(app.dataframe[0].value["Order or seller"]) == {"o2", "o3", "o4"}
     app.sidebar.text_input[0].set_value("o4").run()
-    assert list(app.dataframe[0].value["Order"]) == ["o4"]
+    assert list(app.dataframe[0].value["Order or seller"]) == ["o4"]
     app.sidebar.text_input[0].set_value("nothing").run()
     assert app.info[0].value == "No case matches these filters."

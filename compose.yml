@@ -44,7 +44,7 @@ services:
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-revenue}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
-      POSTGRES_DB: ${POSTGRES_DB:-revenue}
+      POSTGRES_DB: ${DASHBOARD_DB:-${POSTGRES_DB:-revenue}}
     ports:
       # Only this computer can reach it: the screen has no login.
       - "127.0.0.1:8501:8501"
@@ -54,6 +54,34 @@ services:
       timeout: 5s
       retries: 12
 
+  airflow:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    # Optional: docker compose --profile airflow up --build -d --wait airflow
+    profiles: [airflow]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-revenue}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+      # A database of its own, so a replay never touches cases that people work on.
+      POSTGRES_DB: revenue_replay
+    ports:
+      # Only this computer can reach it: there is no login.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - airflow:/opt/airflow/state
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
 volumes:
   db:
   source_files:
+  airflow:

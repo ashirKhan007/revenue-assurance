@@ -13,7 +13,8 @@ with overdue as (
 
 select
     'R3' as rule_id,
-    order_id,
+    'order' as entity_type,
+    order_id as entity_id,
     case when is_exposure then 'potential_exposure' else 'operational_risk' end as class,
     case when is_exposure then {{ exposure_severity('paid_total') }} else 'low' end as severity,
     case

@@ -65,7 +65,7 @@ def test_rules_and_cases_from_small_files(database, files, query):
 def test_overdue_order_becomes_exposure_after_30_days(database, files, query, as_of, kind):
     # o2 was promised for 20 January.
     run(database, files.folder, as_of, check_olist_totals=False)
-    assert query("select class from marts.detected_exceptions where order_id = 'o2'") == [(kind,)]
+    assert query("select class from marts.detected_exceptions where entity_id = 'o2'") == [(kind,)]
 
 
 def test_failed_build_leaves_cases_alone(database, files, query):
@@ -75,3 +75,31 @@ def test_failed_build_leaves_cases_alone(database, files, query):
     with pytest.raises(DbtFailed):
         run(database, files.folder, DATA_END_DATE, check_olist_totals=False)
     assert query("select * from ops.exception_case order by case_id") == before
+
+
+def test_seller_who_starts_shipping_late_is_flagged(database, files, query):
+    # 40 earlier orders on time. Of 25 recent ones, s1 ships 10 late and s2 none.
+    orders, items = [], []
+    for seller in ("s1", "s2"):
+        for n in range(65):
+            recent = n >= 40
+            late = seller == "s1" and 40 <= n < 50
+            order = f"{seller}-{n}"
+            deadline = "2018-06-20 00:00:00" if recent else "2018-04-20 00:00:00"
+            handed = ("2018-06-25" if late else "2018-04-19") + " 09:00:00"
+            orders.append(
+                [order, "c1", "shipped", "2018-04-01 10:00:00", "2018-04-01 11:00:00", handed]
+                + ["", "2018-08-01 00:00:00"]
+            )
+            items.append([order, "1", "p1", seller, deadline, "10.00", "1.00"])
+    files.write("orders", orders)
+    files.write("order_items", items)
+    files.write("order_payments", [[o[0], "1", "boleto", "1", "11.00"] for o in orders])
+    run(database, files.folder, date(2018, 6, 30), check_olist_totals=False)
+    assert query("select entity_type, entity_id, rule_id from marts.detected_exceptions") == [
+        ("seller", "s1", "R6")
+    ]
+    assert query(
+        "select recent_late, recent_orders, earlier_late, earlier_orders "
+        "from marts.fct_seller_handoff where seller_id = 's1'"
+    ) == [(10, 25, 0, 40)]

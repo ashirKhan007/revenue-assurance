@@ -16,6 +16,9 @@ vars:
   # 11.5% of orders still open 30 days after the promised date arrived later, against 69% after
   # one day. Until then an overdue order is a risk, not money to chase.
   exposure_after_days: 30
+  # A seller is judged only with this many orders, or a few parcels would decide.
+  seller_min_recent_orders: 20
+  seller_min_earlier_orders: 30
 
 models:
   revenue_assurance:

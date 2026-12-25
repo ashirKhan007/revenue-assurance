@@ -112,7 +112,12 @@ def plant(folder: Path, clean_orders: set[str], each: int, seed: int) -> dict[st
 
 def detections(database: Database) -> set[tuple[str, str]]:
     with psycopg.connect(**database.connect_args()) as conn:
-        return set(conn.execute("select rule_id, order_id from marts.detected_exceptions"))
+        return set(
+            conn.execute(
+                "select rule_id, entity_id from marts.detected_exceptions "
+                "where entity_type = 'order'"
+            )
+        )
 
 
 def score(planted: dict[str, str], new: set[tuple[str, str]]) -> str:
