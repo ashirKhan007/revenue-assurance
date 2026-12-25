@@ -1,0 +1,11 @@
+version: 2
+
+seeds:
+  - name: exception_rules
+    description: What each rule means to a person. The conditions are in models/rules.
+    config:
+      schema: marts
+      column_types: {rule_id: text, version: integer, title: text, possible_reasons: text, recommended_action: text}
+    columns:
+      - name: rule_id
+        data_tests: [unique, not_null]

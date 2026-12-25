@@ -6,6 +6,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 COPY --chown=app src src
 COPY --chown=app dbt dbt
+COPY --chown=app .streamlit .streamlit
 RUN chown app dbt
 
 ENV PYTHONPATH=/app/src PYTHONUNBUFFERED=1

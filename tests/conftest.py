@@ -7,7 +7,7 @@ import pytest
 from revenue_assurance.config import Database
 from revenue_assurance.contracts import CONTRACTS
 
-TEST_DATABASE = "revenue_test"
+TEST_DATABASE = f"revenue_test_{os.getpid()}"  # so two test runs can share one Postgres
 
 # Invented rows, not taken from Olist. Two orders have two items and two payments, so a
 # direct join of the two tables would double their totals.

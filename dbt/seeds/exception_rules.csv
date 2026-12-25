@@ -1,0 +1,6 @@
+rule_id,version,title,possible_reasons,recommended_action
+R1,1,"Paid, then canceled","The refund was made outside this data; the refund is still owed","Look for the refund in the payment provider. If there is none, start it."
+R2,1,"Paid, then unavailable","The seller had no stock; the refund was made outside this data; the refund is still owed","Confirm that the item was not shipped, then look for the refund."
+R3,1,"Paid, delivery unconfirmed","The parcel is late or lost; it arrived but nobody recorded it","Ask the carrier for the last scan, then contact the customer."
+R4,1,"Payment does not match the order","An installment charge was added; a payment or an item is missing; an amount was changed","Compare the payment provider's record with the items of the order."
+R5,1,"Delivered, but the record is incomplete","The carrier update did not arrive; part of the order was not loaded","Correct the record from the carrier or the order system."

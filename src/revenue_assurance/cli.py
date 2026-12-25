@@ -6,9 +6,11 @@ from pathlib import Path
 
 import psycopg
 
+from revenue_assurance.cases import SyncRefused
 from revenue_assurance.config import PROJECT_ROOT, ConfigError, Database
 from revenue_assurance.contracts import ContractError
 from revenue_assurance.download import download
+from revenue_assurance.fault_test import fault_test
 from revenue_assurance.ingest import LoadInProgress, ingest
 from revenue_assurance.pipeline import DATA_END_DATE, DbtFailed, run
 
@@ -28,6 +30,15 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="skip the checks against the known Olist totals",
     )
+    full.add_argument(
+        "--accept-drop",
+        action="store_true",
+        help="update the cases even if most problems of a rule disappeared at once",
+    )
+    fault = commands.add_parser("fault-test", help="plant known faults in a copy and count catches")
+    fault.add_argument("--each", type=int, default=100, help="faults of each kind")
+    fault.add_argument("--seed", type=int, default=7)
+    fault.add_argument("--report", type=Path, help="also write the result table to this file")
     return root
 
 
@@ -39,14 +50,20 @@ def main(argv: list[str] | None = None) -> int:
             download(args.data_dir)
         elif args.command == "ingest":
             ingest(Database.from_env(), args.data_dir)
+        elif args.command == "fault-test":
+            download(args.data_dir)
+            table = fault_test(Database.from_env(), args.data_dir, args.each, args.seed)
+            print(table)
+            if args.report:
+                args.report.write_text(table + "\n")
         else:
             database = Database.from_env()
             if not args.other_data:
                 download(args.data_dir)
             # The known totals describe the final day, not an earlier one.
             olist_totals = not args.other_data and args.as_of == DATA_END_DATE
-            run(database, args.data_dir, args.as_of, olist_totals)
-    except (ConfigError, ContractError, LoadInProgress, DbtFailed, OSError) as error:
+            run(database, args.data_dir, args.as_of, olist_totals, args.accept_drop)
+    except (ConfigError, ContractError, LoadInProgress, DbtFailed, SyncRefused, OSError) as error:
         log.error("%s", error)
         return 1
     except psycopg.Error as error:

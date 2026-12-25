@@ -198,6 +198,55 @@ models:
       - name: weight_g
         data_type: integer
 
+  - name: detected_exceptions
+    description: One row per rule and order. What the rules see now, without any human decision.
+    columns:
+      - name: fingerprint
+        data_type: text
+        data_tests: [unique, not_null]
+      - name: rule_id
+        data_type: text
+        data_tests: [not_null]
+      - name: rule_version
+        data_type: integer
+        data_tests: [not_null]
+      - name: order_id
+        data_type: text
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: class
+        data_type: text
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [potential_exposure, confirmed_discrepancy, operational_risk, data_quality_issue]
+      - name: severity
+        data_type: text
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [high, medium, low]
+      - name: severity_reason
+        data_type: text
+        data_tests: [not_null]
+      - name: amount_brl
+        data_type: numeric(12,2)
+      - name: evidence
+        data_type: jsonb
+        data_tests: [not_null]
+      - name: material_key
+        data_type: text
+        data_tests: [not_null]
+      - name: as_of_date
+        data_type: date
+        data_tests: [not_null]
+
 unit_tests:
   - name: order_without_items_has_no_expected_total
     description: Zero here would turn 775 real orders into false payment mismatches.

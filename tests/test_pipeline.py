@@ -41,3 +41,37 @@ def test_repeated_payment_row_fails_the_run(database, files, query):
     files.write("order_payments", [*ROWS["order_payments"], ROWS["order_payments"][0]])
     with pytest.raises(DbtFailed):
         run(database, files.folder, DATA_END_DATE, check_olist_totals=False)
+
+
+def test_rules_and_cases_from_small_files(database, files, query):
+    # Take the payment of o2 away. The other orders keep the problems they already have.
+    files.write("order_payments", [r for r in ROWS["order_payments"] if r[0] != "o2"])
+    run(database, files.folder, DATA_END_DATE, check_olist_totals=False)
+    assert query(
+        "select fingerprint, class, severity, amount_brl, status "
+        "from ops.exception_case order by fingerprint"
+    ) == [
+        ("R1:o3", "potential_exposure", "low", Decimal("80.00"), "New"),
+        ("R4:o2", "confirmed_discrepancy", "medium", Decimal("55.00"), "New"),
+        # Card plus voucher, so the installment explanation does not apply.
+        ("R4:o4", "confirmed_discrepancy", "low", Decimal("7.00"), "New"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("as_of", "kind"),
+    [(date(2018, 2, 18), "operational_risk"), (date(2018, 2, 19), "potential_exposure")],
+)
+def test_overdue_order_becomes_exposure_after_30_days(database, files, query, as_of, kind):
+    # o2 was promised for 20 January.
+    run(database, files.folder, as_of, check_olist_totals=False)
+    assert query("select class from marts.detected_exceptions where order_id = 'o2'") == [(kind,)]
+
+
+def test_failed_build_leaves_cases_alone(database, files, query):
+    run(database, files.folder, DATA_END_DATE, check_olist_totals=False)
+    before = query("select * from ops.exception_case order by case_id")
+    files.write("order_payments", [*ROWS["order_payments"], ["ghost", "1", "boleto", "1", "9.00"]])
+    with pytest.raises(DbtFailed):
+        run(database, files.folder, DATA_END_DATE, check_olist_totals=False)
+    assert query("select * from ops.exception_case order by case_id") == before

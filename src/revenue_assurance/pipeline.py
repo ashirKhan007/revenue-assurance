@@ -1,4 +1,4 @@
-"""Run dbt after a load, and keep a record of whether the whole run can be trusted."""
+"""Load, build and test, then update the cases. A step runs only if the one before it passed."""
 
 import logging
 import os
@@ -9,6 +9,7 @@ from pathlib import Path
 
 import psycopg
 
+from revenue_assurance import cases
 from revenue_assurance.config import DBT_DIR, Database
 from revenue_assurance.ingest import ingest
 
@@ -39,7 +40,13 @@ def dbt_build(database: Database, as_of: date, check_olist_totals: bool) -> None
         raise DbtFailed(f"dbt build ended with code {result.returncode}")
 
 
-def run(database: Database, data_dir: Path, as_of: date, check_olist_totals: bool) -> None:
+def run(
+    database: Database,
+    data_dir: Path,
+    as_of: date,
+    check_olist_totals: bool,
+    accept_drop: bool = False,
+) -> None:
     ingest(database, data_dir)
     with psycopg.connect(**database.connect_args(), autocommit=True) as conn:
         run_id = conn.execute(
@@ -49,6 +56,7 @@ def run(database: Database, data_dir: Path, as_of: date, check_olist_totals: boo
         ).fetchone()[0]
         try:
             dbt_build(database, as_of, check_olist_totals)
+            cases.sync(database, as_of, accept_drop)
         except BaseException as error:
             finish(conn, run_id, "failed", str(error))
             raise

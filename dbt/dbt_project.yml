@@ -11,6 +11,11 @@ vars:
   as_of_date: "2018-10-17"
   # The last day of the dataset. Source statuses are only trusted from this day on.
   data_end_date: "2018-10-17"
+  # Differences up to this many reais are rounding, not a problem.
+  payment_tolerance: 1
+  # 11.5% of orders still open 30 days after the promised date arrived later, against 69% after
+  # one day. Until then an overdue order is a risk, not money to chase.
+  exposure_after_days: 30
 
 models:
   revenue_assurance:
@@ -18,6 +23,9 @@ models:
       +materialized: view
       +schema: staging
     intermediate:
+      +materialized: view
+      +schema: intermediate
+    rules:
       +materialized: view
       +schema: intermediate
     marts:

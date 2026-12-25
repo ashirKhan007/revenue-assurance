@@ -32,6 +32,28 @@ services:
     volumes:
       - source_files:/app/data
 
+  dashboard:
+    build: .
+    entrypoint: ["streamlit", "run", "src/revenue_assurance/dashboard.py"]
+    command: ["--server.address=0.0.0.0"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-revenue}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+      POSTGRES_DB: ${POSTGRES_DB:-revenue}
+    ports:
+      # Only this computer can reach it: the screen has no login.
+      - "127.0.0.1:8501:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
 volumes:
   db:
   source_files:

@@ -49,3 +49,10 @@ jobs:
         run: |
           docker compose run --rm pipeline 2>&1 | tee second.log
           test "$(grep -c 'unchanged, skipped' second.log)" = 9
+      - name: Plant 700 faults and count what is caught
+        run: |
+          docker compose run --rm pipeline fault-test 2>&1 | tee fault.log
+          sed -n '/^| Planted fault/,$p' fault.log >> "$GITHUB_STEP_SUMMARY"
+          grep -q 'without a planted fault: 0$' fault.log
+      - name: The screen starts
+        run: docker compose up -d --wait dashboard
